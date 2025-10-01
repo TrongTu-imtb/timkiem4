@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YT Comment Pro — Tải & Lọc bình luận YouTube</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace}
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <div class="max-w-6xl mx-auto p-6">
+    <header class="mb-6">
+      <h1 class="text-2xl md:text-3xl font-bold">YT Comment Pro</h1>
+      <p class="text-sm text-gray-600 mt-1">Tải bình luận từ YouTube, lọc rác/keyword, và xuất Excel. Hoạt động trên GitHub Pages.</p>
+    </header>
+
+    <!-- Controls -->
+    <section class="bg-white rounded-2xl shadow p-5 mb-6">
+      <div class="grid md:grid-cols-12 gap-4 items-end">
+        <div class="md:col-span-7">
+          <label class="block text-sm font-medium mb-1" for="ytUrl">Đường link hoặc VIDEO_ID</label>
+          <input id="ytUrl" type="text" placeholder="https://www.youtube.com/watch?v=VIDEO_ID hoặc VIDEO_ID" class="w-full border rounded-xl px-3 py-2" />
+        </div>
+
+        <div class="md:col-span-3" id="apiBox">
+          <label class="block text-sm font-medium mb-1" for="apiKey">API Key</label>
+          <input id="apiKey" type="password" placeholder="Dán API key (YouTube Data API v3)" class="w-full border rounded-xl px-3 py-2" />
+          <label class="inline-flex items-center mt-2 text-xs text-gray-600"><input id="rememberKey" type="checkbox" class="mr-2">Lưu API key</label>
+        </div>
+
+        <div class="md:col-span-2 flex gap-2">
+          <button id="startBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 py-2 font-medium">Bắt đầu</button>
+          <button id="cancelBtn" class="flex-none bg-gray-200 hover:bg-gray-300 rounded-xl px-4 py-2 font-medium">Hủy</button>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-12 gap-4 mt-4">
+        <div class="md:col-span-3">
+          <label class="block text-sm font-medium mb-1" for="includeReplies">Bao gồm trả lời (replies)</label>
+          <select id="includeReplies" class="w-full border rounded-xl px-3 py-2">
+            <option value="yes" selected>Có</option>
+            <option value="no">Không</option>
+          </select>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-sm font-medium mb-1" for="order">Thứ tự</label>
+          <select id="order" class="w-full border rounded-xl px-3 py-2">
+            <option value="time">Mới nhất</option>
+            <option value="relevance">Phù hợp</option>
+          </select>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-sm font-medium mb-1" for="maxComments">Giới hạn số bình luận</label>
+          <input id="maxComments" type="number" min="0" placeholder="0 = không giới hạn" class="w-full border rounded-xl px-3 py-2" />
+        </div>
+        <div class="md:col-span-3 text-xs text-gray-600">
+          <p>⚠️ YouTube API <b>không có</b> số Dislike cho bình luận → không hiển thị cột đó.</p>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <details class="mt-4">
+        <summary class="cursor-pointer text-sm font-semibold">Bộ lọc nâng cao</summary>
+        <div class="grid md:grid-cols-12 gap-4 mt-3">
+          <div class="md:col-span-3">
+            <label class="block text-sm font-medium mb-1" for="minLikes">Tối thiểu Likes</label>
+            <input id="minLikes" type="number" min="0" value="0" class="w-full border rounded-xl px-3 py-2" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-sm font-medium mb-1" for="minLen">Tối thiểu số ký tự</label>
+            <input id="minLen" type="number" min="0" value="0" class="w-full border rounded-xl px-3 py-2" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-sm font-medium mb-1" for="lang">Chỉ lấy tiếng Việt?</label>
+            <select id="lang" class="w-full border rounded-xl px-3 py-2">
+              <option value="any" selected>Bất kỳ</option>
+              <option value="vi">Chỉ tiếng Việt</option>
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-sm font-medium mb-1" for="dedupe">Loại trùng lặp</label>
+            <select id="dedupe" class="w-full border rounded-xl px-3 py-2">
+              <option value="none" selected>Không</option>
+              <option value="author_text">Theo người + nội dung</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-6">
+            <label class="block text-sm font-medium mb-1" for="includeKw">Bắt buộc chứa từ khóa (phân tách bằng dấu phẩy)</label>
+            <input id="includeKw" type="text" placeholder="vd: hay quá, tuyệt vời" class="w-full border rounded-xl px-3 py-2" />
+          </div>
+          <div class="md:col-span-6">
+            <label class="block text-sm font-medium mb-1" for="excludeKw">Loại bỏ nếu chứa (phân tách bằng dấu phẩy)</label>
+            <input id="excludeKw" type="text" placeholder="vd: sub chéo, like dạo, http" class="w-full border rounded-xl px-3 py-2" />
+          </div>
+
+          <div class="md:col-span-6">
+            <label class="block text-sm font-medium mb-1" for="fromDate">Chỉ lấy từ ngày</label>
+            <input id="fromDate" type="date" class="w-full border rounded-xl px-3 py-2" />
+          </div>
+          <div class="md:col-span-6">
+            <label class="block text-sm font-medium mb-1" for="toDate">Chỉ lấy đến ngày</label>
+            <input id="toDate" type="date" class="w-full border rounded-xl px-3 py-2" />
+          </div>
+
+          <div class="md:col-span-12 text-xs text-gray-600">
+            <label class="inline-flex items-center"><input id="filterSpam" type="checkbox" class="mr-2" checked>Loại bỏ rác/quảng cáo/icon-only</label>
+          </div>
+        </div>
+      </details>
+
+      <!-- Progress -->
+      <div class="mt-4">
+        <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden"><div id="progressBar" class="bg-blue-600 h-3 w-0 transition-all"></div></div>
+        <div class="flex justify-between text-xs text-gray-600 mt-1">
+          <span id="progressText">Chưa chạy</span>
+          <span id="etaText"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid md:grid-cols-3 gap-6">
+      <div class="md:col-span-2 bg-white rounded-2xl shadow p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-semibold">Kết quả (<span id="count">0</span>)</h2>
+          <div class="flex gap-2">
+            <button id="exportBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-3 py-2 text-sm">Xuất Excel</button>
+            <button id="clearBtn" class="bg-gray-100 hover:bg-gray-200 rounded-xl px-3 py-2 text-sm">Xoá</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="border-b bg-gray-50">
+                <th class="text-left p-2">#</th>
+                <th class="text-left p-2">Người bình luận</th>
+                <th class="text-left p-2">Thời gian</th>
+                <th class="text-left p-2">Likes</th>
+                <th class="text-left p-2">Nội dung</th>
+              </tr>
+            </thead>
+            <tbody id="resultBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="md:col-span-1 space-y-6">
+        <div class="bg-white rounded-2xl shadow p-5">
+          <h3 class="text-base font-semibold mb-2">Lịch sử</h3>
+          <ul id="historyList" class="space-y-2 text-sm"></ul>
+          <div class="mt-3"><button id="clearHistory" class="bg-gray-100 hover:bg-gray-200 rounded-xl px-3 py-2 text-xs">Xoá lịch sử</button></div>
+        </div>
+        <div class="bg-white rounded-2xl shadow p-5">
+          <h3 class="text-base font-semibold mb-2">Đề xuất video liên quan</h3>
+          <ul id="relatedList" class="space-y-3 text-sm"></ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-xs text-gray-500 mt-8">
+      <p>*Khuyến nghị: nếu public, hãy giới hạn API key bằng HTTP referrer trên Google Cloud. Nếu muốn ẩn key hoàn toàn, dùng server proxy.</p>
+    </footer>
+  </div>
+
+<script>
+// ====== CONFIG ======
+// Để giấu ô nhập API key, bạn có thể gắn thẳng tại đây và ẩn box UI.
+// const EMBEDDED_API_KEY = "PASTE_YOUR_KEY_HERE"; // để chuỗi rỗng "" nếu muốn nhập trên UI.
+const EMBEDDED_API_KEY = "AIzaSyBce8zkHaX5SC42SM2tBKu_RZzrMY46UUo"; // mặc định để trống
+
+// ====== Helpers ======
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const YT = 'https://www.googleapis.com/youtube/v3';
+
+function saveLocal(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+function loadLocal(k,d=null){ try{ return JSON.parse(localStorage.getItem(k)) ?? d }catch{ return d } }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+function fmtTime(s){ try{ return new Date(s).toLocaleString(); }catch{ return s; }}
+
+// Parse nhiều loại link → VIDEO_ID 11 ký tự
+function parseVideoId(input){
+  input = (input || '').trim();
+  if(/^[A-Za-z0-9_-]{11}$/.test(input)) return input;
+  try{
+    const url = new URL(input);
+    let id = url.searchParams.get('v');
+    if(!id && url.hostname.includes('youtu.be')) id = url.pathname.split('/').filter(Boolean)[0];
+    if(!id && url.pathname.startsWith('/shorts/')) id = url.pathname.split('/')[2];
+    if(!id){ const m = url.pathname.match(/([A-Za-z0-9_-]{11})/); if(m) id = m[1]; }
+    if(id && id.length===11) return id;
+  }catch{}
+  const m2 = input.match(/([A-Za-z0-9_-]{11})/);
+  return m2 ? m2[1] : null;
+}
+
+// Spam & icon-only
+function looksLikeIconOnly(text){
+  const stripped = (text || '').replace(/\s+/g,'');
+  if(stripped.length === 0) return true;
+  const lettersDigits = stripped.replace(/[\p{L}\p{N}\p{P}]/gu, '');
+  const ratio = lettersDigits.length / stripped.length;
+  return stripped.length < 3 || ratio > 0.6;
+}
+function isSpam(text){
+  const t = (text || '').toLowerCase();
+  const urlLike = /(https?:\/\/|www\.|t\.me|wa\.me|bit\.ly|linktr\.ee|discord\.gg)/i.test(t);
+  const contact = /(zalo|whatsapp|telegram|call|inbox|email|gmail|fb\.|facebook\.com|id:\s*|\b\d{9,}\b)/i.test(t);
+  const promo = /(subscribe|subcribe|subs|follow me|promot|promo|giveaway|free\s*gift|sell|mua|bán|giá rẻ|liên hệ)/i.test(t);
+  const repeated = /(.)\1{5,}/.test(t);
+  return urlLike || contact || promo || repeated;
+}
+// Heuristic tiếng Việt: có dấu tiếng Việt đặc trưng
+function isVietnamese(text){
+  return /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text);
+}
+
+// ====== API ======
+async function fetchJSON(url){
+  const res = await fetch(url);
+  if(!res.ok){ throw new Error(`HTTP ${res.status}: ${await res.text()}`); }
+  return res.json();
+}
+async function getVideoTitle(videoId, key){
+  const url = `${YT}/videos?part=snippet&id=${videoId}&key=${key}`;
+  const data = await fetchJSON(url);
+  return data.items?.[0]?.snippet?.title || videoId;
+}
+async function getRelated(videoId, key, n=8){
+  const url = `${YT}/search?part=snippet&relatedToVideoId=${videoId}&type=video&maxResults=${n}&key=${key}`;
+  const data = await fetchJSON(url);
+  return (data.items||[]).map(it => ({ id: it.id.videoId, title: it.snippet.title, thumb: it.snippet.thumbnails?.default?.url }));
+}
+async function* iterateThreads(videoId, key, order){
+  let token = '';
+  while(true){
+    const url = `${YT}/commentThreads?part=snippet,replies&videoId=${videoId}&maxResults=100&order=${order}&key=${key}${token?`&pageToken=${token}`:''}`;
+    const data = await fetchJSON(url);
+    yield data;
+    if(!data.nextPageToken) break;
+    token = data.nextPageToken;
+  }
+}
+
+// ====== State ======
+let rawRows = []; // tất cả trước khi lọc
+let filteredRows = []; // sau khi lọc
+let abortFlag = false;
+
+// Render
+function renderTable(rows){
+  const tb = $('resultBody'); tb.innerHTML = '';
+  rows.forEach((r,i)=>{
+    const tr = document.createElement('tr');
+    tr.className = 'border-b align-top';
+    tr.innerHTML = `<td class="p-2 text-gray-500">${i+1}</td>
+      <td class="p-2">${esc(r.author)}</td>
+      <td class="p-2">${esc(r.publishedAt)}</td>
+      <td class="p-2">${r.likeCount ?? 0}</td>
+      <td class="p-2">${esc(r.text)}`;
+    tb.appendChild(tr);
+  });
+  $('count').textContent = rows.length;
+}
+function setProgress(frac, text=''){
+  const pct = Math.max(0, Math.min(1, frac))*100;
+  $('progressBar').style.width = pct.toFixed(1)+'%';
+  $('progressText').textContent = text || pct.toFixed(1)+'%';
+}
+function addHistory(item){
+  const hist = (loadLocal('history',[])||[]).filter(h => h.videoId !== item.videoId);
+  hist.unshift(item); saveLocal('history', hist.slice(0,12)); renderHistory();
+}
+function renderHistory(){
+  const hist = loadLocal('history',[]) || [];
+  const ul = $('historyList'); ul.innerHTML = '';
+  hist.forEach(h => {
+    const li = document.createElement('li');
+    li.className = 'flex items-start gap-2';
+    li.innerHTML = `<div class="flex-1">
+      <a class="hover:underline" target="_blank" href="https://youtu.be/${h.videoId}">${esc(h.title)}</a>
+      <div class="text-xs text-gray-500">${new Date(h.ts).toLocaleString()} • ${h.count} comments</div>
+    </div>`;
+    ul.appendChild(li);
+  });
+}
+function renderRelated(list){
+  const ul = $('relatedList'); ul.innerHTML = '';
+  list.forEach(v=>{
+    const li = document.createElement('li');
+    li.innerHTML = `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" class="flex gap-3 items-center">
+      <img src="${v.thumb||''}" class="w-16 h-10 object-cover rounded"/><span class="hover:underline">${esc(v.title)}</span></a>`;
+    ul.appendChild(li);
+  });
+}
+
+// Filtering pipeline
+function applyFilters(){
+  const minLikes = parseInt($('minLikes').value || '0', 10);
+  const minLen = parseInt($('minLen').value || '0', 10);
+  const lang = $('lang').value;
+  const dedupe = $('dedupe').value;
+  const includeKw = $('includeKw').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const excludeKw = $('excludeKw').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const filterSpamFlag = $('filterSpam').checked;
+  const fromDate = $('fromDate').value ? new Date($('fromDate').value) : null;
+  const toDate = $('toDate').value ? new Date($('toDate').value) : null;
+
+  let rows = rawRows.filter(r => {
+    if(filterSpamFlag && (looksLikeIconOnly(r.text) || isSpam(r.text))) return false;
+    if(r.likeCount < minLikes) return false;
+    if((r.text||'').length < minLen) return false;
+    if(lang==='vi' && !isVietnamese(r.text)) return false;
+    if(fromDate && new Date(r.publishedAt) < fromDate) return false;
+    if(toDate && new Date(r.publishedAt) > new Date(toDate.getTime()+86400000-1)) return false;
+    if(includeKw.length>0){
+      const ok = includeKw.some(k => r.text.toLowerCase().includes(k.toLowerCase()));
+      if(!ok) return false;
+    }
+    if(excludeKw.length>0){
+      const bad = excludeKw.some(k => r.text.toLowerCase().includes(k.toLowerCase()));
+      if(bad) return false;
+    }
+    return true;
+  });
+
+  if(dedupe==='author_text'){
+    const seen = new Set();
+    rows = rows.filter(r => {
+      const key = (r.author||'')+'|'+(r.text||'');
+      if(seen.has(key)) return false; seen.add(key); return true;
+    });
+  }
+
+  filteredRows = rows;
+  renderTable(filteredRows);
+}
+
+// Export Excel
+function exportExcel(){
+  if(filteredRows.length===0){ alert('Chưa có dữ liệu sau lọc.'); return; }
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Author','PublishedAt','Likes','Text'],
+    ...filteredRows.map(r => [r.author, r.publishedAt, r.likeCount, r.text])
+  ]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Comments');
+  XLSX.writeFile(wb, `yt-comments-${Date.now()}.xlsx`);
+}
+
+// Main flow
+async function startScrape(){
+  abortFlag = false;
+  rawRows = []; filteredRows = []; renderTable([]); setProgress(0,'Bắt đầu…'); $('etaText').textContent='';
+
+  const input = $('ytUrl').value.trim();
+  const videoId = parseVideoId(input);
+  if(!videoId){ alert('Không nhận VIDEO_ID hợp lệ. Hãy dùng dạng https://youtu.be/ID hoặc nhập thẳng 11 ký tự ID.'); return; }
+
+  // API key: ưu tiên EMBEDDED_API_KEY; nếu trống thì lấy từ UI
+  const key = (EMBEDDED_API_KEY || $('apiKey').value || '').trim();
+  if(!key){ alert('Thiếu API key.'); return; }
+  if(EMBEDDED_API_KEY){ $('apiBox').style.display = 'none'; }
+
+  const includeReplies = $('includeReplies').value === 'yes';
+  const maxComments = parseInt(($('maxComments').value || '0'),10);
+  const order = $('order').value;
+
+  if($('rememberKey').checked && !EMBEDDED_API_KEY) saveLocal('yt_api_key', key);
+
+  try{
+    const title = await getVideoTitle(videoId, key);
+    const related = await getRelated(videoId, key);
+    renderRelated(related);
+
+    let pageIndex = 0, totalPages = 1;
+    const t0 = Date.now();
+    for await (const page of iterateThreads(videoId, key, order)){
+      if(abortFlag){ setProgress(0,'Đã hủy'); return; }
+      pageIndex++;
+      const items = page.items || [];
+      for(const it of items){
+        const top = it.snippet.topLevelComment.snippet;
+        const row = {
+          author: top.authorDisplayName,
+          publishedAt: fmtTime(top.publishedAt),
+          likeCount: top.likeCount || 0,
+          text: top.textDisplay.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'')
+        };
+        rawRows.push(row);
+        if(includeReplies && it.replies && Array.isArray(it.replies.comments)){
+          for(const r of it.replies.comments){
+            const s = r.snippet;
+            rawRows.push({
+              author: s.authorDisplayName + ' (reply)',
+              publishedAt: fmtTime(s.publishedAt),
+              likeCount: s.likeCount || 0,
+              text: s.textDisplay.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'')
+            });
+          }
+        }
+        if(maxComments>0 && rawRows.length>=maxComments) break;
+      }
+      applyFilters();
+      setProgress(pageIndex/Math.max(totalPages,1), `Trang ${pageIndex}`);
+      $('etaText').textContent = '';
+      if(maxComments>0 && rawRows.length>=maxComments) break;
+      await sleep(120);
+    }
+    addHistory({ videoId, title, ts: Date.now(), count: rawRows.length });
+    setProgress(1, `Xong • ${rawRows.length} bình luận trước lọc • ${filteredRows.length} sau lọc`);
+  }catch(e){
+    console.error(e);
+    alert(`Lỗi: ${e.message}\n• Kiểm tra API key / quota / HTTP referrer\n• Video có thể tắt bình luận hoặc là live chat.`);
+    setProgress(0,'Lỗi');
+  }
+}
+
+function cancelScrape(){ abortFlag = true; }
+function clearAll(){ rawRows=[]; filteredRows=[]; renderTable([]); setProgress(0,'Đã xoá'); $('etaText').textContent=''; }
+
+// Wire up
+$('startBtn').onclick = startScrape;
+$('cancelBtn').onclick = cancelScrape;
+$('exportBtn').onclick = exportExcel;
+$('clearBtn').onclick = clearAll;
+$('clearHistory').onclick = ()=>{ localStorage.removeItem('history'); renderHistory(); };
+
+['minLikes','minLen','lang','dedupe','includeKw','excludeKw','fromDate','toDate','filterSpam']
+  .forEach(id => { $(id).addEventListener('input', applyFilters); $(id).addEventListener('change', applyFilters); });
+
+// Load saved key
+(function init(){
+  const saved = loadLocal('yt_api_key',''); if(saved && !EMBEDDED_API_KEY){ $('apiKey').value = saved; $('rememberKey').checked = true; }
+  if(EMBEDDED_API_KEY){ $('apiBox').style.display = 'none'; }
+  renderHistory();
+})();
+</script>
+</body>
+</html>
